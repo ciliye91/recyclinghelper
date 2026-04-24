@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Eco Artisan - 垃圾分類小幫手</title>
+  
+  <!-- 載入 Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+  
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- 載入 Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    .font-serif-title { font-family: 'Playfair Display', serif; }
+    
+    /* 模擬流暢動畫 */
+    @keyframes springFadeIn {
+      0% { opacity: 0; transform: translateY(20px) scale(0.98); }
+      60% { opacity: 1; transform: translateY(-2px) scale(1.01); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .animate-spring-up {
+      animation: springFadeIn 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+    }
+
+    @keyframes subtleSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .animate-spin-slow {
+      animation: subtleSpin 4s linear infinite;
+    }
+
+    /* 隱藏滾動條 */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="min-h-screen bg-[#F0EBE1] flex items-center justify-center p-0 sm:p-4 font-['Inter'] text-gray-800 antialiased overflow-hidden selection:bg-[#7C8363]/20">
+
+  <!-- 主體 UI -->
+  <div class="w-full max-w-md bg-[#F9F7F2] h-screen sm:h-[820px] sm:rounded-[2.5rem] shadow-[0_8px_40px_rgb(0,0,0,0.08)] overflow-hidden relative flex flex-col sm:border-[6px] border-[#E5E0D8]">
+    
+    <!-- 手機頂部指示條 -->
+    <div class="hidden sm:block absolute top-4 left-1/2 -translate-x-1/2 w-16 h-1.5 bg-[#E5E0D8] rounded-full z-30"></div>
+
+    <!-- Header -->
+    <div class="bg-[#7C8363] text-[#F9F7F2] pt-10 pb-8 px-8 rounded-b-[2rem] shadow-sm z-10 relative shrink-0 transition-all duration-500">
+      <div class="flex items-center gap-5">
+        <div class="bg-[#F9F7F2]/10 p-3.5 rounded-2xl backdrop-blur-md border border-[#F9F7F2]/20 shadow-inner" id="header-icon-container">
+          <!-- 圖示會由 JS 動態插入 -->
+        </div>
+        <div>
+          <h1 id="header-title" class="text-2xl font-serif-title font-bold italic tracking-wide">垃圾分類小幫手</h1>
+          <p id="header-subtitle" class="text-[#F9F7F2]/80 text-sm font-medium mt-1 tracking-wide">AI 影像辨識 • 台灣回收標準</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 隱藏的檔案輸入框 -->
+    <input type="file" accept="image/*" id="file-input" class="hidden" />
+
+    <!-- 相機畫面 Overlay -->
+    <div id="camera-overlay" class="hidden absolute inset-0 z-50 bg-black flex flex-col sm:rounded-[2rem] overflow-hidden animate-spring-up">
+      <div class="absolute top-0 w-full p-4 flex justify-between items-center z-10 bg-gradient-to-b from-black/70 to-transparent text-white pt-8 sm:pt-4">
+        <span class="font-bold tracking-wide">拍攝物品</span>
+        <button id="btn-stop-camera" class="p-2 bg-black/40 rounded-full backdrop-blur-sm hover:bg-white/20 transition-colors">
+          <i data-lucide="x" class="w-6 h-6"></i>
+        </button>
+      </div>
+      <video id="camera-video" autoplay playsinline class="flex-1 w-full h-full object-cover"></video>
+      <div class="absolute bottom-0 w-full p-10 flex justify-center bg-gradient-to-t from-black/80 to-transparent">
+        <button id="btn-take-photo" class="w-16 h-16 rounded-full bg-white/30 backdrop-blur-md border-4 border-white flex items-center justify-center active:scale-90 transition-transform shadow-lg">
+          <div class="w-11 h-11 bg-white rounded-full"></div>
+        </button>
+      </div>
+    </div>
+
+    <!-- Main Content Area -->
+    <div class="flex-1 overflow-y-auto no-scrollbar pb-32 relative pt-4 px-6" id="main-content">
+      
+      <!-- 全局錯誤提示區 -->
+      <div id="error-msg-container" class="hidden mb-5 p-4 bg-[#B07D62]/10 text-[#B07D62] rounded-2xl flex items-start gap-3 text-sm border border-[#B07D62]/20 animate-spring-up">
+        <i data-lucide="alert-triangle" class="w-5 h-5 flex-shrink-0 mt-0.5"></i>
+        <p id="error-msg-text" class="font-medium leading-relaxed"></p>
+      </div>
+
+      <!-- Tab 1: AI 辨識 -->
+      <div id="tab-ai" class="flex flex-col min-h-full animate-spring-up pb-4">
+        
+        <!-- 狀態 1: 預設上傳畫面 -->
+        <div id="ai-view-upload" class="flex-1 flex flex-col">
+          <div class="mb-8 flex-shrink-0">
+            <div id="btn-trigger-upload" class="aspect-[4/3] border-2 border-dashed border-[#7C8363]/40 rounded-[2rem] bg-[#7C8363]/5 flex flex-col items-center justify-center text-[#7C8363] gap-5 transition-all hover:bg-[#7C8363]/10 cursor-pointer active:scale-[0.98] group">
+              <div class="bg-[#7C8363]/10 p-5 rounded-full group-hover:scale-110 transition-transform duration-300">
+                <i data-lucide="upload" class="w-8 h-8"></i>
+              </div>
+              <div class="text-center">
+                <p class="font-serif-title font-bold text-[#7C8363] text-xl">上傳或拍攝照片</p>
+                <p class="text-[#7C8363]/70 text-sm mt-1.5 font-medium">點擊選擇圖片進行分析</p>
+              </div>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-4 mt-auto">
+            <button id="btn-start-camera" class="flex flex-col items-center justify-center py-6 px-4 bg-white rounded-3xl shadow-[0_4px_20px_rgb(0,0,0,0.03)] border border-[#E5E0D8] hover:border-[#7C8363] hover:shadow-[0_4px_20px_rgb(124,131,99,0.1)] transition-all active:scale-95 group">
+              <div class="bg-[#F9F7F2] p-3 rounded-2xl mb-3 group-hover:bg-[#7C8363]/10 transition-colors">
+                <i data-lucide="camera" class="w-7 h-7 text-[#7C8363]"></i>
+              </div>
+              <span class="font-medium text-gray-700 text-sm tracking-wide">拍照辨識</span>
+            </button>
+            <button id="btn-pick-image" class="flex flex-col items-center justify-center py-6 px-4 bg-white rounded-3xl shadow-[0_4px_20px_rgb(0,0,0,0.03)] border border-[#E5E0D8] hover:border-[#7C8363] hover:shadow-[0_4px_20px_rgb(124,131,99,0.1)] transition-all active:scale-95 group">
+              <div class="bg-[#F9F7F2] p-3 rounded-2xl mb-3 group-hover:bg-[#7C8363]/10 transition-colors">
+                <i data-lucide="image" class="w-7 h-7 text-[#7C8363]"></i>
+              </div>
+              <span class="font-medium text-gray-700 text-sm tracking-wide">相簿挑選</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 狀態 2: 圖片預覽與操作 -->
+        <div id="ai-view-preview" class="hidden flex-1 flex flex-col animate-spring-up">
+          <div class="mb-8 flex-shrink-0">
+            <div class="relative rounded-[2rem] overflow-hidden shadow-sm border-[3px] border-white bg-[#E5E0D8] aspect-[4/3]">
+              <img id="preview-image-el" src="" alt="Preview" class="w-full h-full object-cover" />
+              <button id="btn-delete-preview" class="absolute top-4 right-4 bg-white/40 text-gray-800 p-3 rounded-full backdrop-blur-md hover:bg-white/60 transition-all active:scale-90">
+                <i data-lucide="trash-2" class="w-5 h-5"></i>
+              </button>
+            </div>
+          </div>
+          <div class="mt-auto flex flex-col gap-3">
+            <button id="btn-analyze" class="w-full py-4 bg-[#7C8363] text-[#F9F7F2] rounded-2xl font-medium tracking-wide text-lg hover:bg-[#6A7054] active:scale-[0.98] transition-all shadow-md shadow-[#7C8363]/20 flex items-center justify-center gap-3">
+              <i data-lucide="zap" class="w-5 h-5 fill-current"></i>
+              開始辨識
+            </button>
+            <button id="btn-retake" class="w-full py-4 bg-transparent text-[#7C8363] border-2 border-[#7C8363] rounded-2xl font-medium tracking-wide text-lg hover:bg-[#7C8363]/10 active:scale-[0.98] transition-all flex items-center justify-center gap-3">
+              <i data-lucide="camera" class="w-5 h-5"></i>
+              再拍一次 / 重新挑選
+            </button>
+          </div>
+        </div>
+
+        <!-- 狀態 3: 分析中 -->
+        <div id="ai-view-analyzing" class="hidden flex-1 flex flex-col items-center justify-center py-8">
+          <div class="relative">
+            <div class="absolute inset-0 bg-[#7C8363]/20 rounded-full animate-ping opacity-60"></div>
+            <div class="relative bg-[#7C8363] p-5 rounded-full shadow-lg" id="loading-icon-container">
+              <!-- Recycle SVG inserted via JS -->
+            </div>
+          </div>
+          <h3 class="mt-8 text-xl font-serif-title font-bold text-[#7C8363] tracking-wide">分析中...</h3>
+          <div class="flex gap-1.5 mt-4">
+            <div class="w-1.5 h-1.5 bg-[#7C8363]/40 rounded-full animate-bounce" style="animation-delay:-0.3s"></div>
+            <div class="w-1.5 h-1.5 bg-[#7C8363]/70 rounded-full animate-bounce" style="animation-delay:-0.15s"></div>
+            <div class="w-1.5 h-1.5 bg-[#7C8363] rounded-full animate-bounce"></div>
+          </div>
+        </div>
+
+        <!-- 狀態 4: 分析結果 -->
+        <div id="ai-view-result" class="hidden flex-1 flex flex-col animate-spring-up">
+          <div id="result-header" class="p-8 rounded-[2rem] border flex flex-col items-center text-center shadow-sm relative overflow-hidden">
+            <div class="absolute -right-4 -bottom-4 opacity-5 pointer-events-none" id="result-bg-icon"></div>
+            <div class="mb-2" id="result-main-icon"></div>
+            <h2 id="result-category" class="text-3xl font-serif-title font-bold mb-2 tracking-wide"></h2>
+            <div class="inline-flex items-center gap-2 px-4 py-1.5 bg-white/60 rounded-full text-sm font-medium text-gray-800 mt-2 shadow-sm backdrop-blur-sm border border-white/50">
+              <i data-lucide="check-circle" class="w-4 h-4" id="result-check-icon"></i>
+              <span id="result-item-name"></span>
+            </div>
+          </div>
+          <div class="mt-5 p-6 bg-white rounded-[2rem] shadow-[0_4px_20px_rgb(0,0,0,0.03)] border border-[#E5E0D8]">
+            <div class="flex items-center gap-2 mb-4 text-[#7C8363]">
+              <i data-lucide="info" class="w-5 h-5"></i>
+              <h3 class="font-serif-title font-bold text-lg">回收指引</h3>
+            </div>
+            <div id="result-tips" class="text-gray-600 leading-relaxed font-medium text-sm space-y-3"></div>
+          </div>
+          <button id="btn-reset-ai" class="mt-8 w-full py-4 bg-[#4A4E3B] text-[#F9F7F2] rounded-2xl font-medium tracking-wide text-lg hover:bg-[#3D4031] active:scale-[0.98] transition-all shadow-md flex items-center justify-center gap-3">
+            <i data-lucide="refresh-ccw" class="w-5 h-5"></i>
+            辨識下一個
+          </button>
+        </div>
+
+      </div>
+
+      <!-- Tab 2: 大型傢俱清運 -->
+      <div id="tab-furniture" class="hidden flex-col gap-4 animate-spring-up pb-4">
+        <div id="furniture-list"></div>
+        <div class="bg-[#D4A373]/10 p-5 rounded-[2rem] border border-[#D4A373]/20 mt-2 mb-6">
+          <div class="flex items-center gap-2 mb-3 text-[#B07D62]">
+            <i data-lucide="info" class="w-5 h-5"></i>
+            <h4 class="font-bold text-base">貼心提醒</h4>
+          </div>
+          <div class="text-sm text-gray-600 font-medium leading-relaxed space-y-2">
+            <p>• 預約大型清運前，請先將廢棄物搬至一樓門口或指定地點。</p>
+            <p>• 部分縣市可能需收取規費，請以各縣市官網公告為準。</p>
+            <p>• 實際清運時間與規範，以當地環保局或清潔隊安排為主。</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 3: 歷史紀錄 -->
+      <div id="tab-history" class="hidden flex-col gap-4 animate-spring-up pb-4">
+        <!-- 內容由 JS 動態生成 -->
+      </div>
+
+    </div>
+
+    <!-- 底部導覽列 -->
+    <div class="absolute bottom-0 left-0 w-full bg-[#F9F7F2]/90 backdrop-blur-xl border-t border-[#E5E0D8] px-6 pt-3 pb-8 z-20 sm:rounded-b-[2.5rem]">
+      <div class="grid grid-cols-3 max-w-sm mx-auto">
+        <button id="nav-ai" class="nav-btn flex flex-col items-center gap-1.5 transition-all duration-300 text-[#7C8363] scale-105" data-target="ai">
+          <div class="icon-wrapper p-2.5 rounded-[1rem] transition-colors duration-300 bg-[#7C8363]/10 shadow-sm">
+            <i data-lucide="search" class="w-6 h-6 stroke-[2.5px]"></i>
+          </div>
+          <span class="text-[11px] font-medium tracking-wide">辨識</span>
+        </button>
+        <button id="nav-furniture" class="nav-btn flex flex-col items-center gap-1.5 transition-all duration-300 text-gray-400 hover:text-[#7C8363]/70" data-target="furniture">
+          <div class="icon-wrapper p-2.5 rounded-[1rem] transition-colors duration-300 bg-transparent">
+            <i data-lucide="truck" class="w-6 h-6 stroke-[2px]"></i>
+          </div>
+          <span class="text-[11px] font-medium tracking-wide">清運</span>
+        </button>
+        <button id="nav-history" class="nav-btn flex flex-col items-center gap-1.5 transition-all duration-300 text-gray-400 hover:text-[#7C8363]/70" data-target="history">
+          <div class="icon-wrapper p-2.5 rounded-[1rem] transition-colors duration-300 bg-transparent">
+            <i data-lucide="history" class="w-6 h-6 stroke-[2px]"></i>
+          </div>
+          <span class="text-[11px] font-medium tracking-wide">紀錄</span>
+        </button>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // === 常數與資料 ===
+    const GEMINI_API_KEY = ""; // 執行環境會提供 API Key
+    
+    const recycleSvgString = `
+      <svg class="w-full h-full text-current" viewBox="0 0 508 505" fill="currentColor">
+        <g transform="translate(-35, 807) scale(1, -1)">
+          <path d="M 94.464 806.904 L 265.32 806.904 C 250.92 791.28, 237.024 778.68, 234.648 741.384 L 113.904 741.384 C 109.296 740.304, 103.968 735.984, 102.672 730.152 C 102.312 686.88, 101.952 643.536, 101.664 600.264 C 103.536 594.576, 109.944 588.888, 117.0 588.96 C 134.064 589.32, 151.056 587.736, 168.12 588.096 L 168.12 636.048 L 248.976 555.264 L 167.112 472.392 L 168.12 520.488 C 141.84 520.128, 115.632 519.768, 89.352 519.408 C 58.392 523.944, 38.376 546.552, 35.136 573.624 C 35.136 633.312, 35.136 693.0, 35.136 752.688 C 35.136 752.688, 45.936 806.904, 94.464 806.904 Z" />
+          <path d="M 543.096 747.648 L 543.096 576.792 C 527.544 591.192, 514.944 605.016, 477.648 607.464 L 477.648 728.208 C 476.496 732.816, 472.248 738.144, 466.416 739.44 C 423.072 739.8, 379.8 740.088, 336.456 740.448 C 330.768 738.576, 325.152 732.168, 325.224 725.112 C 325.584 708.048, 324.0 690.984, 324.288 673.992 L 372.312 673.992 L 291.528 593.136 L 208.656 675.0 L 256.752 673.992 C 256.392 700.2, 256.104 726.48, 255.744 752.76 C 260.28 783.72, 282.888 803.736, 309.888 806.976 C 369.576 806.976, 429.264 806.976, 488.88 806.976 C 488.88 806.976, 543.096 796.176, 543.096 747.648 Z" />
+          <path d="M 483.84 302.184 L 313.056 302.184 C 327.384 317.736, 341.28 330.408, 343.728 367.632 L 464.4 367.632 C 469.08 368.784, 474.336 373.104, 475.704 378.936 C 475.992 422.136, 476.352 465.48, 476.712 508.752 C 474.84 514.44, 468.432 520.128, 461.376 519.984 C 444.312 519.696, 427.248 521.28, 410.184 520.92 L 410.184 472.968 L 329.4 553.752 L 411.264 636.624 L 410.184 588.528 C 436.464 588.888, 462.744 589.248, 488.952 589.608 C 519.984 585.072, 539.928 562.464, 543.168 535.392 C 543.168 475.704, 543.168 416.088, 543.168 356.4 C 543.168 356.4, 532.44 302.184, 483.84 302.184 Z" />
+          <path d="M 35.424 361.44 L 35.424 532.224 C 50.976 517.824, 63.576 503.928, 100.872 501.552 L 100.872 380.88 C 102.024 376.272, 106.272 370.944, 112.104 369.648 C 155.448 369.288, 198.72 368.928, 242.064 368.64 C 247.752 370.512, 253.44 376.92, 253.296 383.976 C 252.936 401.04, 254.52 418.032, 254.232 435.024 L 206.208 435.024 L 287.064 515.88 L 369.864 434.016 L 321.768 435.024 C 322.128 408.888, 322.416 382.608, 322.776 356.328 C 318.24 325.368, 295.776 305.352, 268.632 302.112 C 208.944 302.112, 149.256 302.112, 89.64 302.112 C 89.64 302.112, 35.424 312.912, 35.424 361.44 Z" />
+        </g>
+      </svg>`;
+
+    const furnitureData = [
+      {
+        region: '北臺灣',
+        items: [
+          { name: '臺北市', desc: '台北市環保局線上預約', link: 'https://1999.gov.taipei/Front/main' },
+          { name: '新北市', desc: '新北市大型廢棄物申報', link: 'https://hfas.ntpc.gov.tw/Form/Cre' },
+          { name: '基隆市', desc: '基隆市大型廢棄物線上申請', link: 'https://green-cycle.klcg.gov.tw/#/wasteApply' },
+          { name: '桃園市', desc: '桃園市巨大廢棄物清運', link: 'https://route.tyoem.gov.tw/clean/' },
+          { name: '新竹市', desc: '電話預約清運', phone: '03-5388406' },
+          { name: '竹北市', desc: '竹北市線上預約', link: 'https://www.zhubei.gov.tw/iframworkorder.php?menu=&typeid=1307&typeid2=&workordertype_id=49' },
+          { name: '新竹縣', desc: '各鄉鎮公所清運查詢', link: 'https://www.hcepb.gov.tw/convenience/recycling' },
+          { name: '宜蘭縣', desc: '宜蘭縣巨大垃圾清運', link: 'https://www.ilepb.gov.tw/faq/FAQContent.aspx?id=12' },
+        ]
+      },
+      {
+        region: '中臺灣',
+        items: [
+          { name: '苗栗縣', desc: '電話預約清運', phone: '037-331917' },
+          { name: '臺中市', desc: '台中市大型廢棄物清運', link: 'https://eservices.taichung.gov.tw/AdvSearch/CaseInfo/160/Notices/150010' },
+          { name: '彰化縣', desc: '彰化縣大型廢棄物清運', link: 'https://www.changhua.gov.tw/ApplyCleanUp' },
+          { name: '南投縣', desc: '電話預約清運', phone: '049-2233374' },
+          { name: '雲林縣', desc: '雲林縣大型廢棄物清運', link: 'https://clean-dl.yunlin.gov.tw/Message.aspx?n=8694&sms=15585' },
+        ]
+      },
+      {
+        region: '南臺灣',
+        items: [
+          { name: '嘉義市', desc: '嘉義市大型廢棄物清運', link: 'https://cleaner.web.cycepb.gov.tw/' },
+          { name: '高雄市', desc: '高雄市大型廢棄物清運預約', link: 'https://ksepb.kcg.gov.tw/' },
+          { name: '台南市', desc: '台南市大型廢棄物預約', link: 'https://web.tainan.gov.tw/epb/' }
+        ]
+      },
+      {
+        region: '離島',
+        items: [
+          { name: '金門縣', desc: '電話預約清運 (轉環保課)', phone: '082-325057' },
+          { name: '連江縣', desc: '電話預約清運 (分機 160)', phone: '0836-26520' }
+        ]
+      }
+    ];
+
+    // === 狀態變數 ===
+    let activeTab = 'ai';
+    let imagePreviewUrl = null;
+    let base64Data = null;
+    let mimeType = null;
+    let historyData = [];
+    let streamRef = null;
+
+    // === DOM 元素取得 ===
+    const els = {
+      headerIcon: document.getElementById('header-icon-container'),
+      headerTitle: document.getElementById('header-title'),
+      headerSubtitle: document.getElementById('header-subtitle'),
+      
+      errorContainer: document.getElementById('error-msg-container'),
+      errorText: document.getElementById('error-msg-text'),
+
+      tabAi: document.getElementById('tab-ai'),
+      tabFurniture: document.getElementById('tab-furniture'),
+      tabHistory: document.getElementById('tab-history'),
+
+      aiViewUpload: document.getElementById('ai-view-upload'),
+      aiViewPreview: document.getElementById('ai-view-preview'),
+      aiViewAnalyzing: document.getElementById('ai-view-analyzing'),
+      aiViewResult: document.getElementById('ai-view-result'),
+      
+      fileInput: document.getElementById('file-input'),
+      previewImage: document.getElementById('preview-image-el'),
+      
+      cameraOverlay: document.getElementById('camera-overlay'),
+      cameraVideo: document.getElementById('camera-video'),
+      
+      furnitureList: document.getElementById('furniture-list'),
+      
+      navBtns: document.querySelectorAll('.nav-btn')
+    };
+
+    // === 初始化 ===
+    function init() {
+      lucide.createIcons();
+      updateHeaderIcon();
+      renderFurnitureList();
+      loadHistory();
+      bindEvents();
+    }
+
+    function bindEvents() {
+      // 導覽列切換
+      els.navBtns.forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.target));
+      });
+
+      // 檔案上傳
+      document.getElementById('btn-trigger-upload').addEventListener('click', () => els.fileInput.click());
+      document.getElementById('btn-pick-image').addEventListener('click', () => els.fileInput.click());
+      els.fileInput.addEventListener('change', handleImageChange);
+
+      // 預覽操作
+      document.getElementById('btn-delete-preview').addEventListener('click', resetAiState);
+      document.getElementById('btn-retake').addEventListener('click', resetAiState);
+      document.getElementById('btn-analyze').addEventListener('click', analyzeGarbage);
+      document.getElementById('btn-reset-ai').addEventListener('click', resetAiState);
+
+      // 相機操作
+      document.getElementById('btn-start-camera').addEventListener('click', startCamera);
+      document.getElementById('btn-stop-camera').addEventListener('click', stopCamera);
+      document.getElementById('btn-take-photo').addEventListener('click', takePhoto);
+    }
+
+    // === 導覽列與介面切換 ===
+    function switchTab(target) {
+      activeTab = target;
+      
+      // 更新標題
+      const titles = {
+        ai: { t: '垃圾分類小幫手', s: 'AI 影像辨識 • 台灣回收標準' },
+        furniture: { t: '大型清運', s: '大型傢俱清運預約' },
+        history: { t: '歷史紀錄', s: '最近 10 筆辨識紀錄' }
+      };
+      els.headerTitle.textContent = titles[target].t;
+      els.headerSubtitle.textContent = titles[target].s;
+      updateHeaderIcon();
+
+      // 切換 Tabs
+      els.tabAi.classList.toggle('hidden', target !== 'ai');
+      els.tabFurniture.classList.toggle('hidden', target !== 'furniture');
+      els.tabFurniture.classList.toggle('flex', target === 'furniture');
+      els.tabHistory.classList.toggle('hidden', target !== 'history');
+      els.tabHistory.classList.toggle('flex', target === 'history');
+
+      if(target === 'history') renderHistory();
+
+      // 更新 Nav Button 樣式
+      els.navBtns.forEach(btn => {
+        const isTarget = btn.dataset.target === target;
+        const iconWrapper = btn.querySelector('.icon-wrapper');
+        const icon = btn.querySelector('i');
+        
+        btn.className = `nav-btn flex flex-col items-center gap-1.5 transition-all duration-300 ${isTarget ? 'text-[#7C8363] scale-105' : 'text-gray-400 hover:text-[#7C8363]/70'}`;
+        iconWrapper.className = `icon-wrapper p-2.5 rounded-[1rem] transition-colors duration-300 ${isTarget ? 'bg-[#7C8363]/10 shadow-sm' : 'bg-transparent'}`;
+        icon.setAttribute('stroke-width', isTarget ? '2.5' : '2');
+      });
+      lucide.createIcons();
+      hideError();
+    }
+
+    function updateHeaderIcon() {
+      if(activeTab === 'ai') els.headerIcon.innerHTML = `<div class="w-7 h-7 text-[#F9F7F2]">${recycleSvgString}</div>`;
+      else if(activeTab === 'furniture') els.headerIcon.innerHTML = `<i data-lucide="truck" class="w-7 h-7 text-[#F9F7F2]"></i>`;
+      else els.headerIcon.innerHTML = `<i data-lucide="history" class="w-7 h-7 text-[#F9F7F2]"></i>`;
+      lucide.createIcons({root: els.headerIcon});
+    }
+
+    function setAiViewState(view) {
+      els.aiViewUpload.classList.toggle('hidden', view !== 'upload');
+      els.aiViewPreview.classList.toggle('hidden', view !== 'preview');
+      els.aiViewAnalyzing.classList.toggle('hidden', view !== 'analyzing');
+      els.aiViewResult.classList.toggle('hidden', view !== 'result');
+      if (view === 'analyzing') {
+        document.getElementById('loading-icon-container').innerHTML = `<div class="w-10 h-10 text-[#F9F7F2] animate-spin-slow">${recycleSvgString}</div>`;
+      }
+    }
+
+    function showError(msg) {
+      els.errorText.textContent = msg;
+      els.errorContainer.classList.remove('hidden');
+    }
+
+    function hideError() {
+      els.errorContainer.classList.add('hidden');
+    }
+
+    // === 圖片上傳與相機 ===
+    function handleImageChange(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      if (!file.type.startsWith('image/')) {
+        showError('請上傳圖片檔案 (JPEG, PNG 等)');
+        return;
+      }
+      
+      hideError();
+      imagePreviewUrl = URL.createObjectURL(file);
+      els.previewImage.src = imagePreviewUrl;
+      mimeType = file.type;
+
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        base64Data = reader.result.split(',')[1];
+        setAiViewState('preview');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function startCamera() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showError('您的瀏覽器不支援相機功能，請使用相簿挑選。');
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        streamRef = stream;
+        els.cameraOverlay.classList.remove('hidden');
+        hideError();
+        setTimeout(() => { els.cameraVideo.srcObject = stream; }, 50);
+      } catch (err) {
+        showError('無法存取相機，請確認已允許相機權限，或使用相簿挑選功能。');
+      }
+    }
+
+    function stopCamera() {
+      if (streamRef) {
+        streamRef.getTracks().forEach(track => track.stop());
+        streamRef = null;
+      }
+      els.cameraOverlay.classList.add('hidden');
+    }
+
+    function takePhoto() {
+      if (els.cameraVideo) {
+        const canvas = document.createElement('canvas');
+        canvas.width = els.cameraVideo.videoWidth;
+        canvas.height = els.cameraVideo.videoHeight;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(els.cameraVideo, 0, 0, canvas.width, canvas.height);
+        
+        imagePreviewUrl = canvas.toDataURL('image/jpeg', 0.8);
+        els.previewImage.src = imagePreviewUrl;
+        base64Data = imagePreviewUrl.split(',')[1];
+        mimeType = 'image/jpeg';
+        
+        stopCamera();
+        setAiViewState('preview');
+      }
+    }
+
+    function resetAiState() {
+      imagePreviewUrl = null;
+      base64Data = null;
+      els.fileInput.value = '';
+      hideError();
+      setAiViewState('upload');
+    }
+
+    // === AI 分析 (Gemini API) ===
+    async function analyzeGarbage() {
+      if (!base64Data) {
+        showError('請先上傳或拍攝圖片');
+        return;
+      }
+
+      setAiViewState('analyzing');
+      hideError();
+
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${GEMINI_API_KEY}`;
+      const promptText = `
+        你是一個台灣的環保專家。請辨識這張圖片中的主要物品（如果是垃圾或廢棄物），並嚴格按照台灣的垃圾分類標準，將其分類為「一般垃圾」、「資源回收」或「廚餘」。
+        如果圖片中有多樣物品，請挑選最主要的一項進行說明。
+        請務必提供具體的清洗或分類提醒（例如：寶特瓶需沖洗並壓扁、便當盒需去除殘渣）。
+        如果說明有多點，可以使用換行條列。
+      `;
+
+      const payload = {
+        contents: [{ role: "user", parts: [
+          { text: promptText },
+          { inlineData: { mimeType: mimeType || "image/jpeg", data: base64Data } }
+        ]}],
+        generationConfig: {
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: "OBJECT",
+            properties: {
+              itemName: { type: "STRING", description: "辨識出的物品名稱，例如：寶特瓶、紙餐盒、香蕉皮" },
+              category: { type: "STRING", enum: ["一般垃圾", "資源回收", "廚餘"], description: "所屬的分類類別" },
+              tips: { type: "STRING", description: "給使用者的分類小知識或清洗提醒" }
+            },
+            required: ["itemName", "category", "tips"]
+          }
+        }
+      };
+
+      try {
+        const data = await fetchWithRetry(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        const responseText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (responseText) {
+          const parsedResult = JSON.parse(responseText);
+          showResult(parsedResult);
+          saveToHistory(parsedResult.itemName, parsedResult.category, imagePreviewUrl);
+        } else {
+          throw new Error("無法解析回傳結果");
+        }
+      } catch (err) {
+        console.error(err);
+        showError('AI 辨識失敗，請稍後再試或換一張更清晰的照片。');
+        setAiViewState('preview');
+      }
+    }
+
+    function getCategoryStyle(category) {
+      if (category === '資源回收') return { bg: 'bg-[#7C8363]/10', text: 'text-[#7C8363]', border: 'border-[#7C8363]/30', icon: `<div class="w-10 h-10 text-[#7C8363] mb-2">${recycleSvgString}</div>`, smIcon: `<div class="w-6 h-6 text-[#7C8363]">${recycleSvgString}</div>`, miniIcon: `<div class="w-3.5 h-3.5 text-[#7C8363]">${recycleSvgString}</div>` };
+      if (category === '廚餘') return { bg: 'bg-[#D4A373]/10', text: 'text-[#D4A373]', border: 'border-[#D4A373]/30', icon: `<i data-lucide="leaf" class="w-10 h-10 text-[#D4A373] mb-2"></i>`, smIcon: `<i data-lucide="leaf" class="w-6 h-6 text-[#D4A373]"></i>`, miniIcon: `<i data-lucide="leaf" class="w-3.5 h-3.5 text-[#D4A373]"></i>` };
+      return { bg: 'bg-[#B07D62]/10', text: 'text-[#B07D62]', border: 'border-[#B07D62]/30', icon: `<i data-lucide="trash-2" class="w-10 h-10 text-[#B07D62] mb-2"></i>`, smIcon: `<i data-lucide="trash-2" class="w-6 h-6 text-[#B07D62]"></i>`, miniIcon: `<i data-lucide="trash-2" class="w-3.5 h-3.5 text-[#B07D62]"></i>` };
+    }
+
+    function showResult(result) {
+      const style = getCategoryStyle(result.category);
+      
+      const header = document.getElementById('result-header');
+      header.className = `p-8 rounded-[2rem] border ${style.bg} ${style.border} flex flex-col items-center text-center shadow-sm relative overflow-hidden`;
+      
+      document.getElementById('result-bg-icon').innerHTML = `<div class="w-48 h-48 text-current">${recycleSvgString}</div>`;
+      document.getElementById('result-bg-icon').className = `absolute -right-4 -bottom-4 opacity-5 pointer-events-none ${style.text}`;
+      
+      document.getElementById('result-main-icon').innerHTML = style.icon;
+      
+      const catEl = document.getElementById('result-category');
+      catEl.textContent = result.category;
+      catEl.className = `text-3xl font-serif-title font-bold ${style.text} mb-2 tracking-wide`;
+      
+      document.getElementById('result-check-icon').className = `w-4 h-4 ${style.text}`;
+      document.getElementById('result-item-name').textContent = result.itemName;
+
+      const tipsHtml = result.tips.split('\n').filter(l => l.trim()).map(line => `
+        <p class="flex items-start gap-3">
+          <span class="mt-1 ${style.text}">•</span>
+          <span>${line}</span>
+        </p>
+      `).join('');
+      document.getElementById('result-tips').innerHTML = tipsHtml;
+
+      lucide.createIcons({root: els.aiViewResult});
+      setAiViewState('result');
+    }
+
+    // === 歷史紀錄 ===
+    function loadHistory() {
+      const saved = localStorage.getItem('ecoHistory');
+      if (saved) {
+        try { historyData = JSON.parse(saved); } catch (e) {}
+      }
+    }
+
+    function createThumbnail(dataUrl) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const MAX = 150;
+          let w = img.width, h = img.height;
+          if (w > h) { if (w > MAX) { h *= MAX / w; w = MAX; } } 
+          else { if (h > MAX) { w *= MAX / h; h = MAX; } }
+          canvas.width = w; canvas.height = h;
+          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL('image/jpeg', 0.6));
+        };
+        img.src = dataUrl;
+      });
+    }
+
+    async function saveToHistory(itemName, category, originalImage) {
+      let thumbnail = null;
+      if (originalImage) thumbnail = await createThumbnail(originalImage);
+      
+      const now = new Date();
+      const pad = n => n.toString().padStart(2, '0');
+      const timeStr = `${pad(now.getMonth()+1)}/${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+
+      const newRecord = { id: Date.now().toString(), itemName, category, thumbnail, time: timeStr };
+      historyData = [newRecord, ...historyData].slice(0, 10);
+      try { localStorage.setItem('ecoHistory', JSON.stringify(historyData)); } catch(e){}
+    }
+
+    function renderHistory() {
+      if (historyData.length === 0) {
+        els.tabHistory.innerHTML = `
+          <div class="flex flex-col items-center justify-center py-20 text-center">
+            <div class="bg-[#E5E0D8] p-5 rounded-full mb-4">
+              <i data-lucide="history" class="w-10 h-10 text-[#7C8363]/50"></i>
+            </div>
+            <h3 class="font-serif-title font-bold text-xl text-gray-600">尚無紀錄</h3>
+            <p class="text-sm text-gray-400 mt-2">您辨識成功的項目將會顯示於此</p>
+          </div>
+        `;
+      } else {
+        els.tabHistory.innerHTML = historyData.map((record, i) => {
+          const style = getCategoryStyle(record.category);
+          const [datePart, timePart] = record.time.split(' ');
+          const imgHtml = record.thumbnail 
+            ? `<img src="${record.thumbnail}" alt="${record.itemName}" class="w-full h-full object-cover" />`
+            : `<div class="w-full h-full ${style.bg} flex items-center justify-center">${style.smIcon}</div>`;
+
+          return `
+            <div class="bg-white p-4 rounded-[2rem] shadow-[0_4px_15px_rgb(0,0,0,0.02)] border border-[#E5E0D8] flex items-center gap-4 animate-spring-up" style="animation-delay: ${i*0.05}s">
+              <div class="relative w-16 h-16 rounded-2xl shrink-0 border border-[#E5E0D8] overflow-hidden shadow-sm bg-gray-50">
+                ${imgHtml}
+                <div class="absolute bottom-0 right-0 w-6 h-6 rounded-tl-xl ${style.bg} border-t border-l ${style.border} flex items-center justify-center backdrop-blur-md">
+                  ${style.miniIcon}
+                </div>
+              </div>
+              <div class="flex-1 min-w-0">
+                <h4 class="font-bold text-gray-800 truncate">${record.itemName}</h4>
+                <div class="flex items-center gap-2 mt-1">
+                  <span class="text-xs font-semibold px-2 py-0.5 rounded-md border ${style.bg} ${style.text} ${style.border}">${record.category}</span>
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="flex items-center gap-1 text-gray-400 text-xs">
+                  <i data-lucide="clock" class="w-3 h-3"></i> ${datePart}
+                </div>
+                <div class="text-xs text-gray-400 mt-0.5">${timePart}</div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+      lucide.createIcons({root: els.tabHistory});
+    }
+
+    // === 大型傢俱 ===
+    function renderFurnitureList() {
+      els.furnitureList.innerHTML = furnitureData.map(region => `
+        <div class="bg-white p-5 rounded-[2rem] shadow-[0_4px_15px_rgb(0,0,0,0.02)] border border-[#E5E0D8] transition-all mb-4">
+          <button class="region-toggle w-full flex items-center justify-between outline-none group">
+            <h3 class="text-xl font-serif-title font-bold text-[#7C8363] flex items-center gap-3 m-0">
+              <i data-lucide="map-pin" class="w-5 h-5"></i> ${region.region}
+            </h3>
+            <div class="icon-bg p-1.5 rounded-full transition-colors group-hover:bg-[#F9F7F2]">
+              <i data-lucide="chevron-down" class="chevron-icon w-5 h-5 text-[#7C8363] transition-transform duration-500 ease-out"></i>
+            </div>
+          </button>
+          <div class="region-content grid transition-all duration-500 ease-in-out grid-rows-[0fr] opacity-0">
+            <div class="overflow-hidden">
+              <div class="flex flex-col gap-2">
+                ${region.items.map(item => `
+                  <a href="${item.link || 'tel:'+item.phone}" target="${item.link ? '_blank' : '_self'}" rel="noopener noreferrer" class="group p-4 -mx-2 rounded-2xl hover:bg-[#F9F7F2] transition-all flex items-center justify-between active:scale-[0.98] border border-transparent hover:border-[#E5E0D8]">
+                    <div>
+                      <h4 class="font-medium text-gray-800 text-base">${item.name}</h4>
+                      <p class="text-xs text-gray-500 mt-1">${item.desc}</p>
+                    </div>
+                    <div class="w-10 h-10 rounded-xl bg-white group-hover:bg-[#7C8363] group-hover:text-white flex items-center justify-center text-gray-400 transition-all shrink-0 shadow-sm border border-[#E5E0D8] group-hover:border-transparent">
+                      <i data-lucide="${item.link ? 'external-link' : 'phone'}" class="w-4 h-4"></i>
+                    </div>
+                  </a>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      `).join('');
+
+      // 綁定收合事件
+      els.furnitureList.querySelectorAll('.region-toggle').forEach(btn => {
+        btn.addEventListener('click', function() {
+          const content = this.nextElementSibling;
+          const iconBg = this.querySelector('.icon-bg');
+          const chevron = this.querySelector('.chevron-icon');
+          
+          const isExpanded = content.classList.contains('grid-rows-[1fr]');
+          if (isExpanded) {
+            content.classList.replace('grid-rows-[1fr]', 'grid-rows-[0fr]');
+            content.classList.replace('opacity-100', 'opacity-0');
+            content.classList.remove('mt-4', 'pt-4', 'border-t', 'border-[#E5E0D8]/50');
+            chevron.classList.remove('rotate-180');
+            iconBg.classList.replace('bg-[#7C8363]/10', 'group-hover:bg-[#F9F7F2]');
+          } else {
+            content.classList.replace('grid-rows-[0fr]', 'grid-rows-[1fr]');
+            content.classList.replace('opacity-0', 'opacity-100');
+            content.classList.add('mt-4', 'pt-4', 'border-t', 'border-[#E5E0D8]/50');
+            chevron.classList.add('rotate-180');
+            iconBg.classList.replace('group-hover:bg-[#F9F7F2]', 'bg-[#7C8363]/10');
+          }
+        });
+      });
+      lucide.createIcons({root: els.furnitureList});
+    }
+
+    // 執行初始化
+    init();
+  </script>
+</body>
+</html>
